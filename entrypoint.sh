@@ -24,13 +24,23 @@ else
     exit 1
 fi
 
-# Apply iptables redirect on outbound SMTP protocols
-iptables -t nat -A OUTPUT -p tcp --dport 25 -j REDIRECT --to-port 1080
-iptables -t nat -A OUTPUT -p tcp --dport 465 -j REDIRECT --to-port 1080
-iptables -t nat -A OUTPUT -p tcp --dport 587 -j REDIRECT --to-port 1080
+# Apply iptables redirect on outbound SMTP protocols (idempotent on restart)
+iptables -t nat -C OUTPUT -p tcp --dport 25  -j REDIRECT --to-port 1080 2>/dev/null || iptables -t nat -A OUTPUT -p tcp --dport 25  -j REDIRECT --to-port 1080
+iptables -t nat -C OUTPUT -p tcp --dport 465 -j REDIRECT --to-port 1080 2>/dev/null || iptables -t nat -A OUTPUT -p tcp --dport 465 -j REDIRECT --to-port 1080
+iptables -t nat -C OUTPUT -p tcp --dport 587 -j REDIRECT --to-port 1080 2>/dev/null || iptables -t nat -A OUTPUT -p tcp --dport 587 -j REDIRECT --to-port 1080
 
-# Create /etc/redsocks.conf from template and start redsocks in background
-envsubst < /etc/redsocks-template.conf > /etc/redsocks.conf
+# Build optional auth block for redsocks config (only if credentials provided)
+if [ -n "${REDSOCKS_TARGET_USER:-}" ] && [ -n "${REDSOCKS_TARGET_PASS:-}" ]; then
+    export REDSOCKS_AUTH_BLOCK="    login = \"${REDSOCKS_TARGET_USER}\";
+    password = \"${REDSOCKS_TARGET_PASS}\";"
+else
+    export REDSOCKS_AUTH_BLOCK=""
+fi
+
+# Create /etc/redsocks.conf from template (whitelist vars to avoid expanding
+# credentials or other env vars that may contain shell-special characters)
+envsubst '${REDSOCKS_TARGET_IP} ${REDSOCKS_TARGET_PORT} ${REDSOCKS_TARGET_TYPE} ${REDSOCKS_AUTH_BLOCK}' \
+    < /etc/redsocks-template.conf > /etc/redsocks.conf
 redsocks &
 __REDSOCKS_PID=$!
 
@@ -38,8 +48,17 @@ __REDSOCKS_PID=$!
 /usr/local/bin/smtprelay "${@}" &
 __SMTPRELAY_PID=$!
 
-# Catch either background process going to exit
-trap "kill -TERM $__REDSOCKS_PID $__SMTPRELAY_PID 2>/dev/null; exit 0" SIGTERM SIGINT
-wait -n
-stderr "ERROR: terminating"
-exit 1
+# Catch either background process going to exit; propagate signals to children
+# with conventional exit codes (128 + signal number). `|| true` guards against
+# set -e firing when the target PID is already dead.
+trap 'kill -TERM $__REDSOCKS_PID $__SMTPRELAY_PID 2>/dev/null || true; wait || true; exit 143' SIGTERM
+trap 'kill -INT  $__REDSOCKS_PID $__SMTPRELAY_PID 2>/dev/null || true; wait || true; exit 130' SIGINT
+# A background process exited — stop the survivor, reap it, and propagate
+# that process's exit code (already-included signal offset if signal-killed).
+# `|| true` on kill/wait prevents set -e from masking the real exit code
+# when the survivor is already dead.
+__exit_code=0
+wait -n || __exit_code=$?
+kill -TERM $__REDSOCKS_PID $__SMTPRELAY_PID 2>/dev/null || true
+wait 2>/dev/null || true
+exit $__exit_code

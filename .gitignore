@@ -1,2 +1,17 @@
 
-.idea/
+# Local development
+/dev/
+/_dev/
+
+# IDE
+/.idea/
+/.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs and temp
+*.log
+*.tmp

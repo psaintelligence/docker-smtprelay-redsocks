@@ -10,7 +10,8 @@ FROM docker.io/alpine/git:latest AS source
 
 # https://github.com/grafana/smtprelay/tags
 #  v2.4.0 = 2026-01-29
-ARG COMMIT_TAG=" v2.4.0"
+#  v2.5.3 = 2026-06-20
+ARG COMMIT_TAG="v2.5.3"
 ARG SOURCE_REPO="https://github.com/grafana/smtprelay.git"
 
 WORKDIR /clone
@@ -24,10 +25,10 @@ RUN set -x && \
 
 
 # ===
-FROM docker.io/golang:1.25-trixie AS builder
+FROM docker.io/golang:1.26-trixie AS builder
 
 RUN apt-get update && \
-    apt-get install -y \
+    apt-get install -y --no-install-recommends \
       ca-certificates \
       make \
       git
@@ -51,7 +52,7 @@ RUN bin/smtprelay --version
 FROM docker.io/debian:trixie-slim AS production
 
 RUN apt-get update && \
-    apt-get install -y \
+    apt-get install -y --no-install-recommends \
       ca-certificates \
       iptables \
       iproute2 \
@@ -63,10 +64,8 @@ RUN apt-get update && \
 
 COPY --from=builder /go/src/github.com/grafana/smtprelay/bin/smtprelay /usr/local/bin/smtprelay
 COPY redsocks-template.conf /etc/redsocks-template.conf
-COPY entrypoint.sh /entrypoint.sh
-RUN chmod 755 /entrypoint.sh
+COPY --chmod=755 entrypoint.sh /entrypoint.sh
 
-USER 0
 ENTRYPOINT ["/entrypoint.sh"]
 
 # OCI Labels
