@@ -34,7 +34,7 @@ ghcr.io/psaintelligence/smtprelay-redsocks:latest
 ┌─────────────────────────────────────────────┐
 │ container                                   │
 │                                             │
-│  smtprelay ──► :25/465/587 ──► iptables    │
+│  smtprelay ──► :25/465/587 ──► iptables     │
 │                                   │         │
 │                                   ▼ REDIRECT│
 │                                :1080        │
@@ -83,16 +83,6 @@ On startup the entrypoint performs two checks and exits with a non-zero code on 
 
 1. **Proxy reachability** — the target host must respond to ICMP ping (`ping -c 1 -W 5`). If your proxy blocks ICMP, this check will fail even though the proxy itself is healthy; provide a hostname that resolves and responds to ping, or containerize on a network where it does.
 2. **NET_ADMIN capability** — a transient `dummy` network interface is created and removed. Failure means `--cap-add=NET_ADMIN` was not granted.
-
-## Tags
-
-| Tag | Meaning |
-| --- | --- |
-| `latest` | Most recent `v*` release tag. |
-| `v2.5.3` | Pinned to a release (`v<smtprelay-version>`). |
-| `dev-<sha>` | Build from the `dev` branch, suffixed with the commit SHA. |
-
-The smtprelay version is set by the `COMMIT_TAG` build arg in the `Dockerfile` and tracks an upstream [grafana/smtprelay](https://github.com/grafana/smtprelay) release tag.
 
 ## Sources
 
