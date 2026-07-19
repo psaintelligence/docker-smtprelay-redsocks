@@ -4,6 +4,8 @@ Docker container that wraps [grafana/smtprelay](https://github.com/grafana/smtpr
 
 Useful when your SMTP relay must egress from a specific IP or network that is only reachable via a proxy.
 
+Maintained by **[PSA Intelligence](https://github.com/psaintelligence)**.
+
 ## Quick start
 
 ```bash
