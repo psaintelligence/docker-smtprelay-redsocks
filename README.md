@@ -9,7 +9,7 @@ Docker container wrapping [grafana/smtprelay](https://github.com/grafana/smtprel
 
 ## Features
 
-- Multi-stage Go build compiling `grafana/smtprelay` from a pinned upstream tag into a minimal `debian:trixie-slim` runtime image.
+- Multi-stage Go 1.27 build compiling `grafana/smtprelay` from a pinned upstream tag into a minimal `debian:trixie-slim` runtime image.
 - Idempotent `iptables` NAT `OUTPUT` redirection for outbound SMTP ports (`25`, `465`, `587`) to `redsocks` (`127.0.0.1:1080`).
 - Runs the entrypoint as `root` with `--cap-add=NET_ADMIN` (required to configure `iptables` NAT rules; `redsocks` drops privileges to the `redsocks` user, and `--privileged` is not needed).
 - Clean signal propagation (`SIGTERM`/`SIGINT`) and child process supervision.
@@ -131,7 +131,7 @@ cosign verify ghcr.io/psaintelligence/smtprelay-redsocks:latest \
 
 | Build `ARG` | Default | Description |
 | --- | --- | --- |
-| `COMMIT_TAG` | `v2.5.3` | Upstream `grafana/smtprelay` tag (optionally `<tag>+<commit>`) |
+| `COMMIT_TAG` | `v2.5.4` | Upstream `grafana/smtprelay` tag (optionally `<tag>+<commit>`) |
 | `SOURCE_REPO` | `https://github.com/grafana/smtprelay.git` | Upstream Git repository URL |
 | `COMMIT_REF` | `unknown` | OCI `org.opencontainers.image.version` label |
 | `COMMIT_HASH` | `unknown` | OCI `org.opencontainers.image.revision` label |

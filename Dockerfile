@@ -9,7 +9,8 @@ FROM docker.io/alpine/git:2.56.1@sha256:af4922c521d27bb75cb34e3c88c763134fec1d45
 # https://github.com/grafana/smtprelay/tags
 # v2.4.0 = 2026-01-29
 # v2.5.3 = 2026-06-20
-ARG COMMIT_TAG="v2.5.3"
+# v2.5.4 = 2026-12-17
+ARG COMMIT_TAG="v2.5.4"
 ARG SOURCE_REPO="https://github.com/grafana/smtprelay.git"
 
 WORKDIR /clone
@@ -24,7 +25,7 @@ RUN set -eux && \
     git log -n 1
 
 # https://hub.docker.com/_/golang/tags
-FROM docker.io/library/golang:1.26-trixie@sha256:b2c8c53becd3d01a624909c470eb30447fd04bbdd6785b24dfc6ec9842f73045 AS builder
+FROM docker.io/library/golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS builder
 
 # hadolint ignore=DL3008
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
