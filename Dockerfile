@@ -18,25 +18,16 @@ WORKDIR /clone
 RUN set -eux && \
     SOURCE_COMMIT_ID="${COMMIT_TAG#*+}" && \
     SOURCE_TAG_BRANCH="${COMMIT_TAG%%+*}" && \
-    git clone --config advice.detachedHead=false --depth 1 --branch "${SOURCE_TAG_BRANCH}" "${SOURCE_REPO}" /clone && \
     if [ "${SOURCE_COMMIT_ID}" != "${COMMIT_TAG}" ] && [ -n "${SOURCE_COMMIT_ID}" ]; then \
+        git clone --config advice.detachedHead=false --branch "${SOURCE_TAG_BRANCH}" "${SOURCE_REPO}" /clone && \
         git reset --hard "${SOURCE_COMMIT_ID}"; \
+    else \
+        git clone --config advice.detachedHead=false --depth 1 --branch "${SOURCE_TAG_BRANCH}" "${SOURCE_REPO}" /clone; \
     fi && \
     git log -n 1
 
 # https://hub.docker.com/_/golang/tags
 FROM docker.io/library/golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS builder
-
-# hadolint ignore=DL3008
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    rm -f /etc/apt/apt.conf.d/docker-clean && \
-    export DEBIAN_FRONTEND=noninteractive && \
-    apt-get update && \
-    apt-get install -y --no-install-recommends \
-      ca-certificates \
-      make \
-      git && \
-    rm -rf /var/lib/apt/lists/*
 
 WORKDIR /go/src/github.com/grafana/smtprelay
 COPY --from=source /clone/. ./
@@ -46,10 +37,10 @@ ARG TARGETARCH
 ARG TARGETVARIANT
 
 ENV CGO_ENABLED=0
-ENV GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOARM=${TARGETVARIANT}
+ENV GOOS=${TARGETOS} GOARCH=${TARGETARCH}
 
-RUN go mod download && \
-    make build && \
+RUN GOARM="${TARGETVARIANT#v}" go mod download && \
+    GOARM="${TARGETVARIANT#v}" make build && \
     bin/smtprelay --version
 
 # https://hub.docker.com/_/debian/tags
@@ -91,5 +82,8 @@ LABEL org.opencontainers.image.title="Docker smtprelay with redsocks" \
       org.opencontainers.image.version="${COMMIT_REF}" \
       org.opencontainers.image.revision="${COMMIT_HASH}" \
       org.opencontainers.image.created="${BUILD_DATE}"
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/1080"]
 
 ENTRYPOINT ["/entrypoint.sh"]

@@ -99,15 +99,16 @@ docker run --cap-add=NET_ADMIN ... ghcr.io/psaintelligence/smtprelay-redsocks:la
 | --- | --- | --- |
 | `REDSOCKS_TARGET_IP` | `socks-proxy` | Hostname or IP address of the upstream proxy |
 | `REDSOCKS_TARGET_PORT` | `1080` | Port of the upstream proxy |
-| `REDSOCKS_TARGET_TYPE` | `socks5` | Proxy type: `socks4`, `socks5`, `connect` (HTTPS), or `http-relay` |
+| `REDSOCKS_TARGET_TYPE` | `socks5` | Proxy type: `socks4`, `socks5`, `http-connect` (HTTPS), or `http-relay` |
 | `REDSOCKS_TARGET_USER` | *(none)* | Optional proxy username |
 | `REDSOCKS_TARGET_PASS` | *(none)* | Optional proxy password (auth is enabled only when both `USER` and `PASS` are set) |
+| `REDSOCKS_SKIP_PREFLIGHT` | `0` | Set to `1` to skip the startup TCP reachability check |
 
 ### Preflight Checks
 
 On startup the entrypoint verifies:
-1. **Proxy reachability** — `ping -c 1 -W 5 "${REDSOCKS_TARGET_IP}"`.
-2. **`NET_ADMIN` capability** — creates and deletes a transient dummy interface before applying `iptables` rules.
+1. **`NET_ADMIN` capability** — creates and deletes a transient dummy interface before applying `iptables` rules.
+2. **Proxy TCP reachability** — connects to `${REDSOCKS_TARGET_IP}:${REDSOCKS_TARGET_PORT}` (unless `REDSOCKS_SKIP_PREFLIGHT=1`).
 
 ## Security & Verification
 

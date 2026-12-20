@@ -106,21 +106,46 @@ assert_contains "iptables is installed" "${out,,}" "iptables"
 perms="$(docker run --rm --entrypoint stat "${IMAGE}" -c '%a' /entrypoint.sh)"
 assert_eq "/entrypoint.sh has 0755 permissions" "${perms}" "755"
 
-# 3. Preflight check: fails cleanly when target host is unreachable
-set +e
-out="$(docker run --rm -e REDSOCKS_TARGET_IP=nonexistent.invalid "${IMAGE}" 2>&1)"
-rc=$?
-set -e
-assert_eq "unreachable proxy target exits 1" "${rc}" "1"
-assert_contains "unreachable proxy prints clear error" "${out}" "is unreachable"
+# 3. HEALTHCHECK metadata is present
+hc="$(docker inspect --format '{{if .Config.Healthcheck}}{{.Config.Healthcheck.Test}}{{else}}none{{end}}' "${IMAGE}")"
+if [[ "${hc}" != "none" ]]; then
+  pass "HEALTHCHECK is configured"
+else
+  fail "HEALTHCHECK is configured" "expected Healthcheck to be set"
+fi
 
-# 4. Preflight check: fails cleanly without --cap-add=NET_ADMIN (using reachable 127.0.0.1)
+# 4. Preflight check: fails cleanly without --cap-add=NET_ADMIN
 set +e
 out="$(docker run --rm -e REDSOCKS_TARGET_IP=127.0.0.1 "${IMAGE}" 2>&1)"
 rc=$?
 set -e
 assert_eq "missing NET_ADMIN exits 1" "${rc}" "1"
 assert_contains "missing NET_ADMIN prints clear error" "${out}" "--cap-add=NET_ADMIN"
+
+# 5. Preflight check: fails cleanly when target TCP endpoint is unreachable
+set +e
+out="$(docker run --rm --cap-add=NET_ADMIN -e REDSOCKS_TARGET_IP=nonexistent.invalid -e REDSOCKS_TARGET_PORT=1080 "${IMAGE}" 2>&1)"
+rc=$?
+set -e
+assert_eq "unreachable proxy target exits 1" "${rc}" "1"
+assert_contains "unreachable proxy prints clear error" "${out}" "is unreachable"
+
+# 6. Config rendering & validation (socks5, no auth, mode 0600)
+val_default="$(docker run --rm -e REDSOCKS_VALIDATE_ONLY=1 -e REDSOCKS_TARGET_IP=127.0.0.1 --entrypoint bash "${IMAGE}" -c '/entrypoint.sh && stat -c "%a" /etc/redsocks.conf')"
+assert_eq "default redsocks.conf validates and has mode 600" "${val_default}" "600"
+
+# 7. Config rendering & validation (http-connect with special-char credentials)
+if docker run --rm \
+  -e REDSOCKS_VALIDATE_ONLY=1 \
+  -e REDSOCKS_TARGET_IP=127.0.0.1 \
+  -e REDSOCKS_TARGET_TYPE=http-connect \
+  -e 'REDSOCKS_TARGET_USER=u"ser' \
+  -e 'REDSOCKS_TARGET_PASS=p\ass$1' \
+  "${IMAGE}" >/dev/null 2>&1; then
+  pass "http-connect redsocks.conf with escaped special-char credentials validates"
+else
+  fail "http-connect redsocks.conf with escaped special-char credentials validates"
+fi
 
 printf '\nContainer tests: %d passed, %d failed\n' "${PASSED}" "${FAILED}"
 [[ "${FAILED}" -eq 0 ]]
