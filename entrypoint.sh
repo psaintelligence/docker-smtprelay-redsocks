@@ -52,6 +52,7 @@ fi
 
 # Test the redsocks proxy TCP port is reachable (set REDSOCKS_SKIP_PREFLIGHT=1 to skip)
 if [[ "${REDSOCKS_SKIP_PREFLIGHT:-0}" != "1" ]]; then
+  # shellcheck disable=SC2016
   if ! timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "${REDSOCKS_TARGET_IP}" "${REDSOCKS_TARGET_PORT}" 2>/dev/null; then
     stderr "ERROR: Redsocks target ${REDSOCKS_TARGET_IP}:${REDSOCKS_TARGET_PORT} is unreachable"
     exit 1
@@ -73,8 +74,8 @@ __REDSOCKS_PID=$!
 /usr/local/bin/smtprelay "$@" &
 __SMTPRELAY_PID=$!
 
-# Invoked via SIGTERM/SIGINT traps below
-# shellcheck disable=SC2329
+# Invoked via SIGTERM/SIGINT traps below (SC2317 on ShellCheck <=0.10, SC2329 on >=0.11)
+# shellcheck disable=SC2317,SC2329
 shutdown_children() {
   local sig="$1" code="$2"
   kill "-${sig}" "${__REDSOCKS_PID}" "${__SMTPRELAY_PID}" 2>/dev/null || true
