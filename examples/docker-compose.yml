@@ -1,0 +1,14 @@
+services:
+  smtprelay:
+    image: ghcr.io/psaintelligence/smtprelay-redsocks:latest  # or psaintelligence/smtprelay-redsocks:latest
+    cap_add:
+      - NET_ADMIN
+    ports:
+      - "25:25"
+    environment:
+      REDSOCKS_TARGET_IP: socks-proxy
+      REDSOCKS_TARGET_PORT: "1080"
+      REDSOCKS_TARGET_TYPE: socks5
+      SMTPRELAY_LISTEN: ":25"
+      SMTPRELAY_ALLOWED_HOSTS: smtp.example.com
+    restart: unless-stopped

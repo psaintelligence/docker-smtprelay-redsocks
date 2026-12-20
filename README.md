@@ -39,6 +39,8 @@ docker run -d \
 
 ### Docker Compose
 
+See [`examples/docker-compose.yml`](examples/docker-compose.yml):
+
 ```yaml
 services:
   smtprelay:

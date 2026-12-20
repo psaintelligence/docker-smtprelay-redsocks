@@ -15,9 +15,10 @@
 /dev/
 /_dev/
 
-# Docs & tests (not needed in image)
+# Docs, examples & tests (not needed in image)
 README.md
 LICENSE
+examples/
 tests/
 
 # OS
