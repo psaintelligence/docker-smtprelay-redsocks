@@ -82,7 +82,7 @@ ARG BUILD_DATE="unknown"
 
 LABEL org.opencontainers.image.title="Docker smtprelay with redsocks" \
       org.opencontainers.image.description="Wraps grafana/smtprelay with redsocks to redirect outbound SMTP traffic through a SOCKS or HTTP proxy" \
-      org.opencontainers.image.authors="Nicholas de Jong <ndejong@psaintelligence.ai>" \
+      org.opencontainers.image.authors="Nicholas de Jong <ndejong@psaintelligence.com>" \
       org.opencontainers.image.vendor="PSA Intelligence" \
       org.opencontainers.image.source="https://github.com/psaintelligence/docker-smtprelay-redsocks" \
       org.opencontainers.image.url="https://github.com/psaintelligence/docker-smtprelay-redsocks" \
