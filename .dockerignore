@@ -12,15 +12,15 @@
 *.swp
 
 # Local development
-/dev/
 /_dev/
 
-# Docs, examples & tests (not needed in image)
+# Docs, build tooling, examples & tests (not needed in image)
+Makefile
 README.md
 LICENSE
 examples/
 tests/
 
 # OS
-.DS_Store/
+.DS_Store
 Thumbs.db
