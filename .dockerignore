@@ -15,9 +15,10 @@
 /dev/
 /_dev/
 
-# Docs (not needed in image)
+# Docs & tests (not needed in image)
 README.md
 LICENSE
+tests/
 
 # OS
 .DS_Store/

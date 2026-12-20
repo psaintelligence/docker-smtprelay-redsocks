@@ -1,12 +1,28 @@
-# docker-smtprelay-redsocks
+# Docker smtprelay with redsocks
 
-Docker container that wraps [grafana/smtprelay](https://github.com/grafana/smtprelay) with [redsocks](https://github.com/darkk/redsocks), redirecting all outbound SMTP traffic (ports 25, 465, 587) through a SOCKS or HTTP proxy.
-
-Useful when your SMTP relay must egress from a specific IP or network that is only reachable via a proxy.
+[![Container Build & Publish](https://github.com/psaintelligence/docker-smtprelay-redsocks/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/psaintelligence/docker-smtprelay-redsocks/actions/workflows/docker-publish.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/psaintelligence/docker-smtprelay-redsocks/blob/main/LICENSE)
 
 Maintained by **[PSA Intelligence](https://github.com/psaintelligence)**.
 
-## Quick start
+Docker container wrapping [grafana/smtprelay](https://github.com/grafana/smtprelay) with [redsocks](https://github.com/darkk/redsocks) to transparently redirect outbound SMTP traffic (ports `25`, `465`, `587`) through a SOCKS or HTTP proxy.
+
+## Features
+
+- Multi-stage Go build compiling `grafana/smtprelay` from a pinned upstream tag into a minimal `debian:trixie-slim` runtime image.
+- Idempotent `iptables` NAT `OUTPUT` redirection for outbound SMTP ports (`25`, `465`, `587`) to `redsocks` (`127.0.0.1:1080`).
+- Runs the entrypoint as `root` with `--cap-add=NET_ADMIN` (required to configure `iptables` NAT rules; `redsocks` drops privileges to the `redsocks` user, and `--privileged` is not needed).
+- Clean signal propagation (`SIGTERM`/`SIGINT`) and child process supervision.
+
+## Quick Start
+
+**GitHub Container Registry (Primary):** `ghcr.io/psaintelligence/smtprelay-redsocks:latest`
+**Docker Hub (Secondary Mirror):** `psaintelligence/smtprelay-redsocks:latest`
+
+| Registry | Package Page | Pull Command |
+| --- | --- | --- |
+| **GitHub Container Registry (Primary)** | https://github.com/psaintelligence/docker-smtprelay-redsocks/pkgs/container/smtprelay-redsocks | `docker pull ghcr.io/psaintelligence/smtprelay-redsocks:latest` |
+| **Docker Hub (Secondary)** | https://hub.docker.com/r/psaintelligence/smtprelay-redsocks | `docker pull psaintelligence/smtprelay-redsocks:latest` |
 
 ```bash
 docker run -d \
@@ -21,18 +37,30 @@ docker run -d \
   ghcr.io/psaintelligence/smtprelay-redsocks:latest
 ```
 
-The image is published to both [Docker Hub](https://hub.docker.com/r/psaintelligence/smtprelay-redsocks) and [GHCR](https://github.com/psaintelligence/docker-smtprelay-redsocks/pkgs/container/smtprelay-redsocks):
+### Docker Compose
 
+```yaml
+services:
+  smtprelay:
+    image: ghcr.io/psaintelligence/smtprelay-redsocks:latest
+    cap_add:
+      - NET_ADMIN
+    ports:
+      - "25:25"
+    environment:
+      REDSOCKS_TARGET_IP: socks-proxy
+      REDSOCKS_TARGET_PORT: "1080"
+      REDSOCKS_TARGET_TYPE: socks5
+      SMTPRELAY_LISTEN: ":25"
+      SMTPRELAY_ALLOWED_HOSTS: smtp.example.com
+    restart: unless-stopped
 ```
-psaintelligence/smtprelay-redsocks:latest
-ghcr.io/psaintelligence/smtprelay-redsocks:latest
-```
 
-> **`--cap-add=NET_ADMIN` is required.** The entrypoint installs iptables NAT rules that redirect outbound SMTP traffic to redsocks. Without this capability the container will refuse to start with a clear error. The container does not need `--privileged`.
+> **`--cap-add=NET_ADMIN` is required.** The entrypoint configures `iptables` NAT rules to redirect outbound SMTP traffic to `redsocks`. Without `NET_ADMIN`, the container exits immediately with a clear error.
 
-## How it works
+## How It Works
 
-```
+```text
 ┌─────────────────────────────────────────────┐
 │ container                                   │
 │                                             │
@@ -52,48 +80,72 @@ ghcr.io/psaintelligence/smtprelay-redsocks:latest
                               upstream SMTP
 ```
 
-1. `smtprelay` accepts inbound mail and connects to the upstream SMTP server on port 25/465/587.
-2. `iptables` NAT rules in the `OUTPUT` chain redirect those connections to local port 1080.
-3. `redsocks` listens on `:1080` and tunnels the connection to your configured proxy.
-4. The proxy delivers the traffic to the upstream SMTP server.
-
-The iptables rules are installed idempotently, so re-running the entrypoint (e.g. `docker restart`) does not duplicate them.
-
 ## Configuration
 
-### smtprelay
+### `smtprelay`
 
-All `smtprelay` configuration is passed through as CLI arguments or environment variables. Refer to the [grafana/smtprelay docs](https://github.com/grafana/smtprelay) for the full reference. Anything after the entrypoint is forwarded to `smtprelay`:
+All `smtprelay` options can be supplied via environment variables or CLI arguments passed after the image name (see the [grafana/smtprelay docs](https://github.com/grafana/smtprelay)):
 
 ```bash
-docker run ... ghcr.io/psaintelligence/smtprelay-redsocks:latest -listen :25 -allowed-hosts smtp.example.com
+docker run --cap-add=NET_ADMIN ... ghcr.io/psaintelligence/smtprelay-redsocks:latest \
+  -listen :25 -allowed-hosts smtp.example.com
 ```
 
-### Redsocks
+### `redsocks` Environment Variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `REDSOCKS_TARGET_IP` | `socks-proxy` | Address of the upstream proxy that SMTP traffic is redirected to. |
-| `REDSOCKS_TARGET_PORT` | `1080` | Port of the upstream proxy. |
-| `REDSOCKS_TARGET_TYPE` | `socks5` | Proxy type. One of `socks4`, `socks5`, `connect` (HTTPS), or `http-relay`. |
-| `REDSOCKS_TARGET_USER` | _(none)_ | Optional username for proxy authentication. |
-| `REDSOCKS_TARGET_PASS` | _(none)_ | Optional password for proxy authentication. Auth is enabled only when **both** `USER` and `PASS` are set. |
+| `REDSOCKS_TARGET_IP` | `socks-proxy` | Hostname or IP address of the upstream proxy |
+| `REDSOCKS_TARGET_PORT` | `1080` | Port of the upstream proxy |
+| `REDSOCKS_TARGET_TYPE` | `socks5` | Proxy type: `socks4`, `socks5`, `connect` (HTTPS), or `http-relay` |
+| `REDSOCKS_TARGET_USER` | *(none)* | Optional proxy username |
+| `REDSOCKS_TARGET_PASS` | *(none)* | Optional proxy password (auth is enabled only when both `USER` and `PASS` are set) |
 
-### Preflight checks
+### Preflight Checks
 
-On startup the entrypoint performs two checks and exits with a non-zero code on failure:
+On startup the entrypoint verifies:
+1. **Proxy reachability** — `ping -c 1 -W 5 "${REDSOCKS_TARGET_IP}"`.
+2. **`NET_ADMIN` capability** — creates and deletes a transient dummy interface before applying `iptables` rules.
 
-1. **Proxy reachability** — the target host must respond to ICMP ping (`ping -c 1 -W 5`). If your proxy blocks ICMP, this check will fail even though the proxy itself is healthy; provide a hostname that resolves and responds to ping, or containerize on a network where it does.
-2. **NET_ADMIN capability** — a transient `dummy` network interface is created and removed. Failure means `--cap-add=NET_ADMIN` was not granted.
+## Security & Verification
 
-## Sources
+All `v*` release images are scanned with Trivy, signed with keyless Sigstore Cosign (GitHub Actions OIDC), and published with GitHub Artifact Attestations (SLSA provenance and CycloneDX SBOM) on GHCR.
 
-- Container source — https://github.com/psaintelligence/docker-smtprelay-redsocks
-- Docker Hub — https://hub.docker.com/r/psaintelligence/smtprelay-redsocks
-- GHCR — https://github.com/psaintelligence/docker-smtprelay-redsocks/pkgs/container/smtprelay-redsocks
-- Upstream smtprelay — https://github.com/grafana/smtprelay
-- Upstream redsocks — https://github.com/darkk/redsocks
+```bash
+# Verify GitHub SLSA build provenance (GHCR)
+gh attestation verify oci://ghcr.io/psaintelligence/smtprelay-redsocks:latest \
+  --owner psaintelligence
 
-## License
+# Verify GitHub CycloneDX SBOM attestation (GHCR)
+gh attestation verify oci://ghcr.io/psaintelligence/smtprelay-redsocks:latest \
+  --owner psaintelligence \
+  --predicate-type https://cyclonedx.org/bom
 
-MIT — see [LICENSE](LICENSE).
+# Verify Sigstore Cosign keyless signature (GHCR or Docker Hub)
+cosign verify ghcr.io/psaintelligence/smtprelay-redsocks:latest \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/psaintelligence/github-workflows-public/\.github/workflows/container-publish\.yml@'
+```
+
+## Building from Source & Local Testing
+
+| Build `ARG` | Default | Description |
+| --- | --- | --- |
+| `COMMIT_TAG` | `v2.5.3` | Upstream `grafana/smtprelay` tag (optionally `<tag>+<commit>`) |
+| `SOURCE_REPO` | `https://github.com/grafana/smtprelay.git` | Upstream Git repository URL |
+| `COMMIT_REF` | `unknown` | OCI `org.opencontainers.image.version` label |
+| `COMMIT_HASH` | `unknown` | OCI `org.opencontainers.image.revision` label |
+| `BUILD_DATE` | `unknown` | OCI `org.opencontainers.image.created` label |
+
+```bash
+docker build -t ghcr.io/psaintelligence/smtprelay-redsocks:local .
+
+# Run container smoke tests
+./tests/run.sh
+```
+
+## Credits & License
+
+- **Upstream `smtprelay`** — [grafana/smtprelay](https://github.com/grafana/smtprelay)
+- **Upstream `redsocks`** — [darkk/redsocks](https://github.com/darkk/redsocks)
+- **License** — MIT License — see [LICENSE](LICENSE).
